@@ -1,0 +1,812 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>EXIF Studio — 사진 메타데이터(위치·기종) 뷰어 & 편집기</title>
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+  <style>
+    :root {
+      --bg: #0f172a;
+      --card: #1e293b;
+      --border: #334155;
+      --text: #f1f5f9;
+      --muted: #94a3b8;
+      --primary: #3b82f6;
+      --primary-hover: #2563eb;
+      --danger: #ef4444;
+      --danger-hover: #dc2626;
+      --success: #10b981;
+      --warn: #f59e0b;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Noto Sans KR", sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.5;
+      padding: 24px 16px 48px;
+    }
+    .container { max-width: 1120px; margin: 0 auto; }
+    header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 12px;
+      margin-bottom: 20px;
+    }
+    .brand { display: flex; align-items: center; gap: 10px; }
+    header h1 { font-size: 1.5rem; font-weight: 800; letter-spacing: -0.02em; }
+    .sub-tag {
+      font-size: 0.75rem;
+      background: rgba(59, 130, 246, 0.16);
+      color: #93c5fd;
+      border: 1px solid rgba(59, 130, 246, 0.35);
+      padding: 3px 9px;
+      border-radius: 6px;
+      font-weight: 600;
+    }
+    .privacy-badge {
+      font-size: 0.82rem;
+      background: rgba(16, 185, 129, 0.15);
+      color: #34d399;
+      border: 1px solid rgba(16, 185, 129, 0.35);
+      padding: 6px 12px;
+      border-radius: 999px;
+      font-weight: 500;
+    }
+    .dropzone {
+      border: 2px dashed var(--border);
+      background: var(--card);
+      border-radius: 14px;
+      padding: 36px 20px;
+      text-align: center;
+      cursor: pointer;
+      transition: border-color 0.2s, background 0.2s;
+      margin-bottom: 24px;
+    }
+    .dropzone.dragover {
+      border-color: var(--primary);
+      background: rgba(59, 130, 246, 0.08);
+    }
+    .dropzone strong { font-size: 1.05rem; display: block; }
+    .dropzone p { color: var(--muted); margin-top: 6px; font-size: 0.9rem; }
+    .demo-wrap {
+      margin-top: 14px;
+      display: flex;
+      justify-content: center;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+    .btn-demo {
+      background: rgba(59, 130, 246, 0.15);
+      color: #93c5fd;
+      border: 1px solid rgba(59, 130, 246, 0.4);
+      padding: 7px 14px;
+      font-size: 0.84rem;
+      border-radius: 8px;
+      cursor: pointer;
+      font-weight: 600;
+    }
+    .btn-demo:hover { background: rgba(59, 130, 246, 0.28); }
+    .workspace {
+      display: none;
+      grid-template-columns: 380px 1fr;
+      gap: 20px;
+      align-items: start;
+    }
+    @media (max-width: 860px) {
+      .workspace { grid-template-columns: 1fr; }
+    }
+    .card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 20px;
+    }
+    .card h2 {
+      font-size: 1.05rem;
+      margin-bottom: 14px;
+      padding-bottom: 10px;
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+    .gps-status {
+      font-size: 0.78rem;
+      padding: 4px 10px;
+      border-radius: 999px;
+      font-weight: 600;
+    }
+    .gps-status.exposed {
+      background: rgba(239, 68, 68, 0.15);
+      color: #fca5a5;
+      border: 1px solid rgba(239, 68, 68, 0.35);
+    }
+    .gps-status.safe {
+      background: rgba(16, 185, 129, 0.15);
+      color: #6ee7b7;
+      border: 1px solid rgba(16, 185, 129, 0.35);
+    }
+    .preview-img {
+      width: 100%;
+      max-height: 360px;
+      object-fit: contain;
+      border-radius: 10px;
+      background: #0b1120;
+      margin-bottom: 14px;
+    }
+    .file-meta {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 8px;
+      font-size: 0.85rem;
+      color: var(--muted);
+      margin-bottom: 16px;
+    }
+    .file-meta span b { color: var(--text); display: block; font-weight: 600; word-break: break-all; }
+    .btn-group { display: flex; flex-direction: column; gap: 10px; }
+    .btn-row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+    button {
+      border: none;
+      border-radius: 8px;
+      padding: 10px 14px;
+      font-size: 0.9rem;
+      font-weight: 600;
+      cursor: pointer;
+      color: #fff;
+      transition: background 0.15s, opacity 0.15s;
+    }
+    button:hover { opacity: 0.92; }
+    .btn-primary { background: var(--primary); }
+    .btn-primary:hover { background: var(--primary-hover); }
+    .btn-danger { background: var(--danger); }
+    .btn-danger:hover { background: var(--danger-hover); }
+    .btn-secondary { background: #475569; }
+    .btn-success { background: var(--success); }
+    .specs-bar {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin-bottom: 16px;
+    }
+    .spec-chip {
+      background: #0f172a;
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      padding: 4px 10px;
+      font-size: 0.8rem;
+      color: #cbd5e1;
+    }
+    .form-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 12px;
+      margin-bottom: 16px;
+    }
+    @media (max-width: 540px) {
+      .form-grid { grid-template-columns: 1fr; }
+    }
+    .field label {
+      display: block;
+      font-size: 0.8rem;
+      color: var(--muted);
+      margin-bottom: 4px;
+    }
+    .field input, .search-input {
+      width: 100%;
+      background: #0f172a;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 9px 11px;
+      color: var(--text);
+      font-size: 0.9rem;
+    }
+    .field input:focus, .search-input:focus { outline: none; border-color: var(--primary); }
+    .search-box {
+      display: flex;
+      gap: 8px;
+      margin-bottom: 12px;
+    }
+    .search-box .search-input { flex: 1; }
+    #map {
+      width: 100%;
+      height: 270px;
+      border-radius: 10px;
+      margin-top: 12px;
+      margin-bottom: 14px;
+      border: 1px solid var(--border);
+      z-index: 1;
+    }
+    .hint { font-size: 0.82rem; color: var(--muted); margin-bottom: 10px; }
+    details {
+      margin-top: 16px;
+      background: #0f172a;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 10px 12px;
+    }
+    summary { cursor: pointer; font-size: 0.85rem; color: var(--muted); font-weight: 600; }
+    pre {
+      margin-top: 10px;
+      font-size: 0.78rem;
+      color: #93c5fd;
+      max-height: 220px;
+      overflow: auto;
+      white-space: pre-wrap;
+      word-break: break-all;
+    }
+    .toast {
+      position: fixed;
+      bottom: 24px;
+      right: 24px;
+      background: #10b981;
+      color: #fff;
+      padding: 12px 18px;
+      border-radius: 10px;
+      font-size: 0.9rem;
+      font-weight: 600;
+      box-shadow: 0 10px 25px rgba(0, 0, 0, 0.4);
+      opacity: 0;
+      transform: translateY(10px);
+      pointer-events: none;
+      transition: all 0.25s;
+      z-index: 9999;
+    }
+    .toast.show { opacity: 1; transform: translateY(0); }
+    footer {
+      margin-top: 32px;
+      text-align: center;
+      font-size: 0.8rem;
+      color: var(--muted);
+    }
+    footer a { color: #93c5fd; text-decoration: none; }
+    footer a:hover { text-decoration: underline; }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <header>
+      <div class="brand">
+        <h1>EXIF Studio</h1>
+        <span class="sub-tag">무손실 메타데이터 편집</span>
+      </div>
+      <span class="privacy-badge">100% 브라우저 로컬 처리 · 사진이 서버로 전송되지 않습니다</span>
+    </header>
+
+    <div id="dropzone" class="dropzone">
+      <strong>JPEG(JPG) 사진을 여기에 끌어다 놓거나 클릭해서 선택하세요</strong>
+      <p>화질 손실 없이 EXIF 메타데이터(촬영 위치·날짜·카메라 기종)만 읽고, 수정하거나 완전히 삭제합니다.</p>
+      <div class="demo-wrap">
+        <button type="button" class="btn-demo" id="btnLoadDemo">샘플 사진으로 바로 체험해보기 (남산타워 GPS 포함)</button>
+      </div>
+      <input type="file" id="fileInput" accept="image/jpeg,image/jpg" hidden />
+    </div>
+
+    <div id="workspace" class="workspace">
+      <div class="card">
+        <h2>
+          <span>사진 미리보기</span>
+          <span id="gpsStatusBadge" class="gps-status safe">위치 확인 중</span>
+        </h2>
+        <img id="previewImg" class="preview-img" alt="미리보기" />
+        <div class="file-meta">
+          <span>파일명<b id="metaName">-</b></span>
+          <span>용량 / 해상도<b id="metaSize">-</b></span>
+        </div>
+        <div class="btn-group">
+          <button type="button" class="btn-primary" id="btnSaveEdited">수정된 정보로 저장 (다운로드)</button>
+          <button type="button" class="btn-secondary" id="btnStripGpsOnly">위치(GPS)만 제거 후 즉시 저장</button>
+          <button type="button" class="btn-danger" id="btnStripAll">모든 EXIF 완전 삭제 후 저장</button>
+        </div>
+      </div>
+
+      <div class="card">
+        <h2>메타데이터 편집</h2>
+        <div id="specsBar" class="specs-bar"></div>
+
+        <div class="form-grid">
+          <div class="field">
+            <label for="inputDate">촬영 일시 (YYYY:MM:DD HH:MM:SS)</label>
+            <input type="text" id="inputDate" placeholder="예: 2026:12:03 10:07:00" />
+          </div>
+          <div class="field">
+            <label for="inputArtist">작성자 / 저작자 (영문/숫자)</label>
+            <input type="text" id="inputArtist" placeholder="비워두면 삭제됨" />
+          </div>
+          <div class="field">
+            <label for="inputMake">제조사 (Make)</label>
+            <input type="text" id="inputMake" placeholder="예: Apple, samsung" />
+          </div>
+          <div class="field">
+            <label for="inputModel">카메라 기종 (Model)</label>
+            <input type="text" id="inputModel" placeholder="예: iPhone 15 Pro" />
+          </div>
+          <div class="field" style="grid-column: 1 / -1;">
+            <label for="inputLens">렌즈 정보 (LensModel)</label>
+            <input type="text" id="inputLens" placeholder="비워두면 삭제됨" />
+          </div>
+        </div>
+
+        <h2>위치 정보 (GPS)</h2>
+        <p class="hint">지도를 클릭하거나 장소를 검색하면 해당 좌표로 촬영 위치가 변경됩니다. 좌표를 비우면 위치 정보가 삭제됩니다.</p>
+
+        <div class="search-box">
+          <input type="text" id="placeQuery" class="search-input" placeholder="장소 검색 (예: 에펠탑, 강남역, 제주공항)" />
+          <button type="button" class="btn-primary" id="btnSearchPlace">장소 찾기</button>
+        </div>
+
+        <div class="form-grid">
+          <div class="field">
+            <label for="inputLat">위도 (Latitude)</label>
+            <input type="number" step="any" id="inputLat" placeholder="없음" />
+          </div>
+          <div class="field">
+            <label for="inputLng">경도 (Longitude)</label>
+            <input type="number" step="any" id="inputLng" placeholder="없음" />
+          </div>
+        </div>
+        <div class="btn-row">
+          <button type="button" class="btn-secondary" id="btnApplyCoords">좌표 지도에 반영</button>
+          <button type="button" class="btn-danger" id="btnClearGpsForm">입력창 위치 지우기</button>
+        </div>
+        <div id="map"></div>
+
+        <details>
+          <summary>원본 RAW EXIF 전체 데이터 보기</summary>
+          <pre id="rawExifOutput">{}</pre>
+        </details>
+      </div>
+    </div>
+
+    <footer>
+      Built with <a href="https://github.com/hMatoba/piexifjs" target="_blank" rel="noopener">piexifjs</a> &amp;
+      <a href="https://leafletjs.com/" target="_blank" rel="noopener">Leaflet</a> ·
+      <a href="https://blog.naver.com/ko9ma7" target="_blank" rel="noopener">KO9MA LAB</a>
+    </footer>
+  </div>
+
+  <div id="toast" class="toast"></div>
+
+  <script src="https://cdn.jsdelivr.net/npm/piexifjs@1.0.6/piexif.min.js"></script>
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+  <script>
+    const dropzone = document.getElementById('dropzone');
+    const fileInput = document.getElementById('fileInput');
+    const workspace = document.getElementById('workspace');
+    const previewImg = document.getElementById('previewImg');
+    const gpsStatusBadge = document.getElementById('gpsStatusBadge');
+
+    const inputDate = document.getElementById('inputDate');
+    const inputArtist = document.getElementById('inputArtist');
+    const inputMake = document.getElementById('inputMake');
+    const inputModel = document.getElementById('inputModel');
+    const inputLens = document.getElementById('inputLens');
+    const inputLat = document.getElementById('inputLat');
+    const inputLng = document.getElementById('inputLng');
+    const placeQuery = document.getElementById('placeQuery');
+    const specsBar = document.getElementById('specsBar');
+    const rawExifOutput = document.getElementById('rawExifOutput');
+
+    let originalDataUrl = null;
+    let currentFileName = 'photo.jpg';
+    let currentExif = null;
+    let map = null;
+    let marker = null;
+
+    function showToast(msg, isError = false) {
+      const toast = document.getElementById('toast');
+      toast.textContent = msg;
+      toast.style.background = isError ? '#ef4444' : '#10b981';
+      toast.classList.add('show');
+      setTimeout(() => toast.classList.remove('show'), 2800);
+    }
+
+    function updateGpsBadge(lat, lng) {
+      const hasCoords = lat !== null && lng !== null && !Number.isNaN(lat) && !Number.isNaN(lng);
+      if (hasCoords) {
+        gpsStatusBadge.className = 'gps-status exposed';
+        gpsStatusBadge.textContent = `GPS 위치 노출됨 (${lat}, ${lng})`;
+      } else {
+        gpsStatusBadge.className = 'gps-status safe';
+        gpsStatusBadge.textContent = '위치 정보 없음 (안전)';
+      }
+    }
+
+    function dmsToDeg(dms, ref) {
+      if (!Array.isArray(dms) || dms.length < 3) return null;
+      const d = dms[0][0] / dms[0][1];
+      const m = dms[1][0] / dms[1][1];
+      const s = dms[2][0] / dms[2][1];
+      let deg = d + m / 60 + s / 3600;
+      if (ref === 'S' || ref === 'W') deg = -deg;
+      return Number(deg.toFixed(6));
+    }
+
+    function degToDms(deg) {
+      const abs = Math.abs(deg);
+      const d = Math.floor(abs);
+      const mFloat = (abs - d) * 60;
+      const m = Math.floor(mFloat);
+      const s = Math.round((mFloat - m) * 60 * 100);
+      return [[d, 1], [m, 1], [s, 100]];
+    }
+
+    function isAscii(str) {
+      return /^[\x00-\x7F]*$/.test(str);
+    }
+
+    function initMap(lat, lng) {
+      const hasCoords = lat !== null && lng !== null && !Number.isNaN(lat) && !Number.isNaN(lng);
+      const center = hasCoords ? [lat, lng] : [37.5665, 126.9780];
+
+      if (!map) {
+        map = L.map('map').setView(center, hasCoords ? 15 : 10);
+        L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+          attribution: '&copy; OpenStreetMap contributors'
+        }).addTo(map);
+
+        map.on('click', (e) => {
+          const newLat = Number(e.latlng.lat.toFixed(6));
+          const newLng = Number(e.latlng.lng.toFixed(6));
+          inputLat.value = newLat;
+          inputLng.value = newLng;
+          setMarker(newLat, newLng);
+          updateGpsBadge(newLat, newLng);
+        });
+      } else {
+        map.setView(center, hasCoords ? 15 : 10);
+      }
+
+      setTimeout(() => map.invalidateSize(), 150);
+
+      if (hasCoords) {
+        setMarker(lat, lng);
+      } else if (marker) {
+        map.removeLayer(marker);
+        marker = null;
+      }
+    }
+
+    function setMarker(lat, lng) {
+      if (!map) return;
+      if (marker) {
+        marker.setLatLng([lat, lng]);
+      } else {
+        marker = L.marker([lat, lng]).addTo(map);
+      }
+      map.setView([lat, lng], Math.max(map.getZoom(), 14));
+    }
+
+    function renderSpecs(exif) {
+      specsBar.innerHTML = '';
+      const e = exif.Exif || {};
+      const chips = [];
+
+      if (e[piexif.ExifIFD.ISOSpeedRatings]) {
+        chips.push(`ISO ${e[piexif.ExifIFD.ISOSpeedRatings]}`);
+      }
+      if (e[piexif.ExifIFD.FNumber]) {
+        const f = e[piexif.ExifIFD.FNumber];
+        chips.push(`F${(f[0] / f[1]).toFixed(1)}`);
+      }
+      if (e[piexif.ExifIFD.ExposureTime]) {
+        const exp = e[piexif.ExifIFD.ExposureTime];
+        const text = exp[0] < exp[1] ? `1/${Math.round(exp[1] / exp[0])}s` : `${(exp[0] / exp[1]).toFixed(1)}s`;
+        chips.push(text);
+      }
+      if (e[piexif.ExifIFD.FocalLength]) {
+        const fl = e[piexif.ExifIFD.FocalLength];
+        chips.push(`${(fl[0] / fl[1]).toFixed(1)}mm`);
+      }
+
+      if (chips.length === 0) {
+        chips.push('촬영 세부 스펙 정보 없음');
+      }
+      chips.forEach((txt) => {
+        const el = document.createElement('span');
+        el.className = 'spec-chip';
+        el.textContent = txt;
+        specsBar.appendChild(el);
+      });
+    }
+
+    function loadDataUrlIntoWorkspace(dataUrl, fileName, byteSize) {
+      originalDataUrl = dataUrl;
+      currentFileName = fileName;
+      previewImg.src = originalDataUrl;
+      workspace.style.display = 'grid';
+
+      const img = new Image();
+      img.onload = () => {
+        document.getElementById('metaName').textContent = fileName;
+        const mb = (byteSize / 1024 / 1024).toFixed(2);
+        const kb = Math.round(byteSize / 1024);
+        const sizeStr = byteSize >= 1024 * 1024 ? `${mb} MB` : `${kb} KB`;
+        document.getElementById('metaSize').textContent = `${sizeStr} · ${img.naturalWidth}×${img.naturalHeight}`;
+      };
+      img.src = originalDataUrl;
+
+      try {
+        currentExif = piexif.load(originalDataUrl);
+      } catch {
+        currentExif = { '0th': {}, Exif: {}, GPS: {}, Interop: {}, '1st': {}, thumbnail: null };
+      }
+
+      const zeroth = currentExif['0th'] || {};
+      const exifIfd = currentExif.Exif || {};
+      const gps = currentExif.GPS || {};
+
+      inputDate.value = exifIfd[piexif.ExifIFD.DateTimeOriginal] || zeroth[piexif.ImageIFD.DateTime] || '';
+      inputArtist.value = zeroth[piexif.ImageIFD.Artist] || '';
+      inputMake.value = zeroth[piexif.ImageIFD.Make] || '';
+      inputModel.value = zeroth[piexif.ImageIFD.Model] || '';
+      inputLens.value = exifIfd[piexif.ExifIFD.LensModel] || '';
+
+      const lat = dmsToDeg(gps[piexif.GPSIFD.GPSLatitude], gps[piexif.GPSIFD.GPSLatitudeRef]);
+      const lng = dmsToDeg(gps[piexif.GPSIFD.GPSLongitude], gps[piexif.GPSIFD.GPSLongitudeRef]);
+      inputLat.value = lat !== null ? lat : '';
+      inputLng.value = lng !== null ? lng : '';
+
+      updateGpsBadge(lat, lng);
+      renderSpecs(currentExif);
+      initMap(lat, lng);
+
+      const displayObj = { '0th': zeroth, Exif: exifIfd, GPS: gps };
+      rawExifOutput.textContent = JSON.stringify(displayObj, null, 2);
+    }
+
+    function handleFile(file) {
+      if (!file) return;
+      if (!file.type.includes('jpeg') && !file.name.toLowerCase().match(/\.(jpg|jpeg)$/)) {
+        showToast('현재 버전은 JPEG(.jpg) 파일만 지원합니다. (HEIC는 JPG 변환 후 올려주세요)', true);
+        return;
+      }
+
+      const reader = new FileReader();
+      reader.onload = (e) => {
+        loadDataUrlIntoWorkspace(e.target.result, file.name, file.size);
+        showToast('사진 메타데이터를 불러왔습니다.');
+      };
+      reader.readAsDataURL(file);
+    }
+
+    function createDemoPhoto() {
+      const canvas = document.createElement('canvas');
+      canvas.width = 800;
+      canvas.height = 540;
+      const ctx = canvas.getContext('2d');
+
+      const grad = ctx.createLinearGradient(0, 0, 0, 540);
+      grad.addColorStop(0, '#1e3a8a');
+      grad.addColorStop(0.55, '#3b82f6');
+      grad.addColorStop(1, '#f97316');
+      ctx.fillStyle = grad;
+      ctx.fillRect(0, 0, 800, 540);
+
+      // Namsan silhouette
+      ctx.fillStyle = '#0f172a';
+      ctx.beginPath();
+      ctx.moveTo(0, 540);
+      ctx.lineTo(0, 420);
+      ctx.quadraticCurveTo(220, 340, 400, 390);
+      ctx.quadraticCurveTo(600, 440, 800, 380);
+      ctx.lineTo(800, 540);
+      ctx.closePath();
+      ctx.fill();
+
+      // Tower silhouette
+      ctx.fillRect(394, 210, 12, 180);
+      ctx.fillRect(382, 235, 36, 18);
+      ctx.fillRect(398, 155, 4, 55);
+
+      ctx.fillStyle = 'rgba(255,255,255,0.9)';
+      ctx.font = 'bold 26px sans-serif';
+      ctx.fillText('SAMPLE PHOTO · SEOUL NAMSAN', 36, 56);
+      ctx.font = '16px sans-serif';
+      ctx.fillStyle = 'rgba(255,255,255,0.75)';
+      ctx.fillText('EXIF Test Image (GPS: 37.551169, 126.988227)', 36, 86);
+
+      const baseJpeg = canvas.toDataURL('image/jpeg', 0.92);
+      const exifObj = {
+        '0th': {
+          [piexif.ImageIFD.Make]: 'Apple',
+          [piexif.ImageIFD.Model]: 'iPhone 15 Pro',
+          [piexif.ImageIFD.DateTime]: '2026:12:03 14:20:00',
+          [piexif.ImageIFD.Artist]: 'KO9MA_LAB'
+        },
+        'Exif': {
+          [piexif.ExifIFD.DateTimeOriginal]: '2026:12:03 14:20:00',
+          [piexif.ExifIFD.DateTimeDigitized]: '2026:12:03 14:20:00',
+          [piexif.ExifIFD.LensModel]: 'iPhone 15 Pro back triple camera 6.765mm f/1.78',
+          [piexif.ExifIFD.ISOSpeedRatings]: 125,
+          [piexif.ExifIFD.FNumber]: [178, 100],
+          [piexif.ExifIFD.ExposureTime]: [1, 250],
+          [piexif.ExifIFD.FocalLength]: [677, 100]
+        },
+        'GPS': {
+          [piexif.GPSIFD.GPSLatitudeRef]: 'N',
+          [piexif.GPSIFD.GPSLatitude]: degToDms(37.551169),
+          [piexif.GPSIFD.GPSLongitudeRef]: 'E',
+          [piexif.GPSIFD.GPSLongitude]: degToDms(126.988227)
+        }
+      };
+      const exifBytes = piexif.dump(exifObj);
+      const withExif = piexif.insert(exifBytes, baseJpeg);
+      const approxBytes = Math.round((withExif.length * 3) / 4);
+      loadDataUrlIntoWorkspace(withExif, 'sample_namsan.jpg', approxBytes);
+      showToast('남산타워 GPS가 포함된 샘플 사진을 불러왔습니다!');
+    }
+
+    async function searchPlace() {
+      const q = placeQuery.value.trim();
+      if (!q) {
+        showToast('검색할 장소명을 입력하세요.', true);
+        return;
+      }
+      try {
+        const res = await fetch(`https://nominatim.openstreetmap.org/search?format=json&limit=1&q=${encodeURIComponent(q)}`);
+        if (!res.ok) throw new Error('검색 응답 오류');
+        const data = await res.json();
+        if (!data || data.length === 0) {
+          showToast('검색된 장소가 없습니다. 다른 키워드로 시도해 보세요.', true);
+          return;
+        }
+        const lat = Number(parseFloat(data[0].lat).toFixed(6));
+        const lng = Number(parseFloat(data[0].lon).toFixed(6));
+        inputLat.value = lat;
+        inputLng.value = lng;
+        setMarker(lat, lng);
+        updateGpsBadge(lat, lng);
+        showToast(`'${q}' 좌표로 이동했습니다.`);
+      } catch (err) {
+        showToast('장소 검색에 실패했습니다. 지도를 직접 클릭해 주세요.', true);
+      }
+    }
+
+    function downloadDataUrl(dataUrl, prefix) {
+      const a = document.createElement('a');
+      a.href = dataUrl;
+      a.download = `${prefix}_${currentFileName}`;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+    }
+
+    function setOrDelete(obj, key, val) {
+      const trimmed = val.trim();
+      if (trimmed) obj[key] = trimmed;
+      else delete obj[key];
+    }
+
+    function buildModifiedDataUrl(stripGpsOnly = false) {
+      const cloned = JSON.parse(JSON.stringify(currentExif));
+      delete cloned.thumbnail;
+      delete cloned['1st'];
+
+      if (stripGpsOnly) {
+        cloned.GPS = {};
+      } else {
+        const textInputs = [inputDate.value, inputArtist.value, inputMake.value, inputModel.value, inputLens.value];
+        if (textInputs.some((v) => !isAscii(v))) {
+          showToast('EXIF 표준 규격상 영문/숫자/기호만 입력 가능합니다.', true);
+          return null;
+        }
+
+        setOrDelete(cloned['0th'], piexif.ImageIFD.DateTime, inputDate.value);
+        setOrDelete(cloned.Exif, piexif.ExifIFD.DateTimeOriginal, inputDate.value);
+        setOrDelete(cloned.Exif, piexif.ExifIFD.DateTimeDigitized, inputDate.value);
+        setOrDelete(cloned['0th'], piexif.ImageIFD.Artist, inputArtist.value);
+        setOrDelete(cloned['0th'], piexif.ImageIFD.Make, inputMake.value);
+        setOrDelete(cloned['0th'], piexif.ImageIFD.Model, inputModel.value);
+        setOrDelete(cloned.Exif, piexif.ExifIFD.LensModel, inputLens.value);
+
+        const lat = parseFloat(inputLat.value);
+        const lng = parseFloat(inputLng.value);
+        if (!Number.isNaN(lat) && !Number.isNaN(lng)) {
+          cloned.GPS = cloned.GPS || {};
+          cloned.GPS[piexif.GPSIFD.GPSLatitudeRef] = lat >= 0 ? 'N' : 'S';
+          cloned.GPS[piexif.GPSIFD.GPSLatitude] = degToDms(lat);
+          cloned.GPS[piexif.GPSIFD.GPSLongitudeRef] = lng >= 0 ? 'E' : 'W';
+          cloned.GPS[piexif.GPSIFD.GPSLongitude] = degToDms(lng);
+        } else {
+          cloned.GPS = {};
+        }
+      }
+
+      const exifBytes = piexif.dump(cloned);
+      let stripped = originalDataUrl;
+      try {
+        stripped = piexif.remove(originalDataUrl);
+      } catch {
+        stripped = originalDataUrl;
+      }
+      return piexif.insert(exifBytes, stripped);
+    }
+
+    document.getElementById('btnLoadDemo').addEventListener('click', (e) => {
+      e.stopPropagation();
+      createDemoPhoto();
+    });
+
+    dropzone.addEventListener('click', () => fileInput.click());
+    fileInput.addEventListener('change', (e) => handleFile(e.target.files[0]));
+    dropzone.addEventListener('dragover', (e) => {
+      e.preventDefault();
+      dropzone.classList.add('dragover');
+    });
+    dropzone.addEventListener('dragleave', () => dropzone.classList.remove('dragover'));
+    dropzone.addEventListener('drop', (e) => {
+      e.preventDefault();
+      dropzone.classList.remove('dragover');
+      handleFile(e.dataTransfer.files[0]);
+    });
+
+    document.getElementById('btnSearchPlace').addEventListener('click', searchPlace);
+    placeQuery.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') searchPlace();
+    });
+
+    document.getElementById('btnApplyCoords').addEventListener('click', () => {
+      const lat = parseFloat(inputLat.value);
+      const lng = parseFloat(inputLng.value);
+      if (Number.isNaN(lat) || Number.isNaN(lng)) {
+        showToast('올바른 위도와 경도를 입력하세요.', true);
+        return;
+      }
+      setMarker(lat, lng);
+      updateGpsBadge(lat, lng);
+    });
+
+    document.getElementById('btnClearGpsForm').addEventListener('click', () => {
+      inputLat.value = '';
+      inputLng.value = '';
+      if (marker && map) {
+        map.removeLayer(marker);
+        marker = null;
+      }
+      updateGpsBadge(null, null);
+      showToast('위치 입력값이 비워졌습니다. 저장 버튼을 눌러 반영하세요.');
+    });
+
+    document.getElementById('btnSaveEdited').addEventListener('click', () => {
+      if (!originalDataUrl) return;
+      try {
+        const result = buildModifiedDataUrl(false);
+        if (!result) return;
+        downloadDataUrl(result, 'edited');
+        showToast('수정된 메타데이터가 반영된 사진을 저장했습니다.');
+      } catch (err) {
+        showToast('저장 중 오류: ' + err.message, true);
+      }
+    });
+
+    document.getElementById('btnStripGpsOnly').addEventListener('click', () => {
+      if (!originalDataUrl) return;
+      try {
+        const result = buildModifiedDataUrl(true);
+        downloadDataUrl(result, 'nogps');
+        showToast('위치(GPS)만 제거한 사진을 저장했습니다.');
+      } catch (err) {
+        showToast('처리 중 오류: ' + err.message, true);
+      }
+    });
+
+    document.getElementById('btnStripAll').addEventListener('click', () => {
+      if (!originalDataUrl) return;
+      try {
+        const cleanUrl = piexif.remove(originalDataUrl);
+        downloadDataUrl(cleanUrl, 'clean');
+        showToast('모든 EXIF 정보를 삭제한 사진을 저장했습니다.');
+      } catch {
+        downloadDataUrl(originalDataUrl, 'clean');
+        showToast('이미 EXIF 정보가 없는 파일입니다.');
+      }
+    });
+  </script>
+</body>
+</html>
