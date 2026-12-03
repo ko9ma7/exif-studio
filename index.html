@@ -4,242 +4,565 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>EXIF Studio — 사진 메타데이터(위치·기종) 뷰어 & 편집기</title>
+  <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin />
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/static/pretendard.min.css" />
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
   <style>
     :root {
-      --bg: #0f172a;
-      --card: #1e293b;
-      --border: #334155;
-      --text: #f1f5f9;
+      --bg: #090d16;
+      --bg-glow-1: rgba(59, 130, 246, 0.14);
+      --bg-glow-2: rgba(139, 92, 246, 0.11);
+      --surface: rgba(20, 28, 46, 0.82);
+      --surface-solid: #141c2e;
+      --surface-elevated: #1b253c;
+      --border: rgba(148, 163, 184, 0.16);
+      --border-strong: rgba(148, 163, 184, 0.28);
+      --text: #f8fafc;
+      --text-secondary: #cbd5e1;
       --muted: #94a3b8;
       --primary: #3b82f6;
       --primary-hover: #2563eb;
+      --accent: #8b5cf6;
       --danger: #ef4444;
       --danger-hover: #dc2626;
       --success: #10b981;
-      --warn: #f59e0b;
+      --radius-lg: 18px;
+      --radius-md: 12px;
+      --radius-sm: 8px;
+      --shadow-card: 0 20px 50px -12px rgba(0, 0, 0, 0.55);
     }
+
     * { box-sizing: border-box; margin: 0; padding: 0; }
+
     body {
-      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Noto Sans KR", sans-serif;
-      background: var(--bg);
+      font-family: "Pretendard", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background-color: var(--bg);
+      background-image:
+        radial-gradient(ellipse 80% 50% at 15% -10%, var(--bg-glow-1), transparent),
+        radial-gradient(ellipse 70% 50% at 85% 0%, var(--bg-glow-2), transparent);
       color: var(--text);
-      line-height: 1.5;
-      padding: 24px 16px 48px;
+      line-height: 1.55;
+      min-height: 100vh;
+      padding: 24px 16px 56px;
+      -webkit-font-smoothing: antialiased;
     }
-    .container { max-width: 1120px; margin: 0 auto; }
+
+    .container { max-width: 1160px; margin: 0 auto; }
+
+    /* Top Navigation */
     header {
       display: flex;
       justify-content: space-between;
       align-items: center;
       flex-wrap: wrap;
-      gap: 12px;
-      margin-bottom: 20px;
+      gap: 14px;
+      margin-bottom: 28px;
+      padding-bottom: 18px;
+      border-bottom: 1px solid var(--border);
     }
-    .brand { display: flex; align-items: center; gap: 10px; }
-    header h1 { font-size: 1.5rem; font-weight: 800; letter-spacing: -0.02em; }
+
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+    }
+
+    .brand-icon {
+      width: 40px;
+      height: 40px;
+      border-radius: 12px;
+      background: linear-gradient(135deg, #3b82f6, #8b5cf6);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      box-shadow: 0 8px 20px -4px rgba(59, 130, 246, 0.45);
+      flex-shrink: 0;
+    }
+
+    .brand-text h1 {
+      font-size: 1.35rem;
+      font-weight: 800;
+      letter-spacing: -0.025em;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .brand-text p {
+      font-size: 0.8rem;
+      color: var(--muted);
+    }
+
     .sub-tag {
-      font-size: 0.75rem;
-      background: rgba(59, 130, 246, 0.16);
+      font-size: 0.72rem;
+      background: rgba(59, 130, 246, 0.15);
       color: #93c5fd;
-      border: 1px solid rgba(59, 130, 246, 0.35);
-      padding: 3px 9px;
-      border-radius: 6px;
+      border: 1px solid rgba(59, 130, 246, 0.3);
+      padding: 2px 8px;
+      border-radius: 999px;
       font-weight: 600;
     }
-    .privacy-badge {
-      font-size: 0.82rem;
-      background: rgba(16, 185, 129, 0.15);
-      color: #34d399;
-      border: 1px solid rgba(16, 185, 129, 0.35);
-      padding: 6px 12px;
-      border-radius: 999px;
-      font-weight: 500;
-    }
-    .dropzone {
-      border: 2px dashed var(--border);
-      background: var(--card);
-      border-radius: 14px;
-      padding: 36px 20px;
-      text-align: center;
-      cursor: pointer;
-      transition: border-color 0.2s, background 0.2s;
-      margin-bottom: 24px;
-    }
-    .dropzone.dragover {
-      border-color: var(--primary);
-      background: rgba(59, 130, 246, 0.08);
-    }
-    .dropzone strong { font-size: 1.05rem; display: block; }
-    .dropzone p { color: var(--muted); margin-top: 6px; font-size: 0.9rem; }
-    .demo-wrap {
-      margin-top: 14px;
+
+    .header-right {
       display: flex;
-      justify-content: center;
+      align-items: center;
       gap: 10px;
       flex-wrap: wrap;
     }
-    .btn-demo {
-      background: rgba(59, 130, 246, 0.15);
-      color: #93c5fd;
-      border: 1px solid rgba(59, 130, 246, 0.4);
-      padding: 7px 14px;
-      font-size: 0.84rem;
-      border-radius: 8px;
-      cursor: pointer;
+
+    .privacy-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 0.8rem;
+      background: rgba(16, 185, 129, 0.12);
+      color: #34d399;
+      border: 1px solid rgba(16, 185, 129, 0.3);
+      padding: 6px 13px;
+      border-radius: 999px;
       font-weight: 600;
     }
-    .btn-demo:hover { background: rgba(59, 130, 246, 0.28); }
+
+    .btn-reset {
+      display: none;
+      align-items: center;
+      gap: 6px;
+      background: var(--surface-elevated);
+      color: var(--text);
+      border: 1px solid var(--border-strong);
+      padding: 7px 14px;
+      font-size: 0.82rem;
+      font-weight: 600;
+      border-radius: 999px;
+      cursor: pointer;
+      transition: all 0.18s;
+    }
+
+    .btn-reset:hover {
+      background: rgba(255, 255, 255, 0.1);
+      border-color: var(--primary);
+    }
+
+    /* Landing / Dropzone */
+    .landing-section {
+      transition: opacity 0.25s ease;
+    }
+
+    .dropzone {
+      position: relative;
+      border: 1.5px dashed rgba(148, 163, 184, 0.32);
+      background: linear-gradient(180deg, rgba(30, 41, 59, 0.65) 0%, rgba(15, 23, 42, 0.78) 100%);
+      backdrop-filter: blur(12px);
+      border-radius: 22px;
+      padding: 52px 24px;
+      text-align: center;
+      cursor: pointer;
+      transition: border-color 0.2s, transform 0.2s, box-shadow 0.2s, background 0.2s;
+      margin-bottom: 22px;
+      box-shadow: var(--shadow-card);
+    }
+
+    .dropzone:hover {
+      border-color: rgba(59, 130, 246, 0.6);
+    }
+
+    .dropzone.dragover {
+      border-color: var(--primary);
+      background: rgba(59, 130, 246, 0.1);
+      transform: scale(1.005);
+      box-shadow: 0 0 0 4px rgba(59, 130, 246, 0.18);
+    }
+
+    .upload-icon-wrap {
+      width: 64px;
+      height: 64px;
+      margin: 0 auto 18px;
+      border-radius: 18px;
+      background: rgba(59, 130, 246, 0.14);
+      border: 1px solid rgba(59, 130, 246, 0.28);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      color: #60a5fa;
+    }
+
+    .dropzone h2 {
+      font-size: 1.35rem;
+      font-weight: 700;
+      letter-spacing: -0.02em;
+      margin-bottom: 8px;
+    }
+
+    .dropzone p {
+      color: var(--muted);
+      font-size: 0.94rem;
+      max-width: 520px;
+      margin: 0 auto;
+    }
+
+    .dropzone-actions {
+      margin-top: 24px;
+      display: flex;
+      justify-content: center;
+      gap: 12px;
+      flex-wrap: wrap;
+    }
+
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      border: none;
+      border-radius: var(--radius-sm);
+      padding: 11px 18px;
+      font-size: 0.9rem;
+      font-weight: 600;
+      font-family: inherit;
+      cursor: pointer;
+      color: #fff;
+      transition: transform 0.12s, background 0.18s, box-shadow 0.18s, opacity 0.18s;
+    }
+
+    .btn:active { transform: translateY(1px); }
+    .btn:hover { opacity: 0.95; }
+
+    .btn-primary {
+      background: linear-gradient(135deg, #3b82f6, #2563eb);
+      box-shadow: 0 8px 20px -6px rgba(37, 99, 235, 0.65);
+    }
+    .btn-primary:hover { background: linear-gradient(135deg, #2563eb, #1d4ed8); }
+
+    .btn-demo {
+      background: rgba(255, 255, 255, 0.06);
+      color: #e2e8f0;
+      border: 1px solid var(--border-strong);
+    }
+    .btn-demo:hover {
+      background: rgba(59, 130, 246, 0.15);
+      border-color: rgba(59, 130, 246, 0.45);
+      color: #fff;
+    }
+
+    .btn-secondary {
+      background: #334155;
+      border: 1px solid rgba(148, 163, 184, 0.2);
+    }
+    .btn-secondary:hover { background: #475569; }
+
+    .btn-danger {
+      background: rgba(239, 68, 68, 0.15);
+      color: #fca5a5;
+      border: 1px solid rgba(239, 68, 68, 0.35);
+    }
+    .btn-danger:hover {
+      background: var(--danger);
+      color: #fff;
+      border-color: var(--danger);
+    }
+
+    .btn-danger-solid {
+      background: linear-gradient(135deg, #ef4444, #dc2626);
+      box-shadow: 0 8px 18px -6px rgba(239, 68, 68, 0.5);
+    }
+
+    /* Feature Highlights */
+    .features-grid {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 14px;
+      margin-bottom: 12px;
+    }
+    @media (max-width: 780px) {
+      .features-grid { grid-template-columns: 1fr; }
+    }
+
+    .feature-item {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-md);
+      padding: 18px;
+      display: flex;
+      align-items: flex-start;
+      gap: 14px;
+    }
+
+    .feature-icon {
+      width: 38px;
+      height: 38px;
+      border-radius: 10px;
+      background: rgba(59, 130, 246, 0.12);
+      color: #60a5fa;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+    }
+
+    .feature-item h3 {
+      font-size: 0.94rem;
+      font-weight: 700;
+      margin-bottom: 3px;
+    }
+
+    .feature-item p {
+      font-size: 0.82rem;
+      color: var(--muted);
+      line-height: 1.45;
+    }
+
+    /* Workspace */
     .workspace {
       display: none;
-      grid-template-columns: 380px 1fr;
-      gap: 20px;
+      grid-template-columns: 390px 1fr;
+      gap: 22px;
       align-items: start;
     }
-    @media (max-width: 860px) {
+    @media (max-width: 900px) {
       .workspace { grid-template-columns: 1fr; }
     }
+
     .card {
-      background: var(--card);
+      background: var(--surface);
+      backdrop-filter: blur(14px);
       border: 1px solid var(--border);
-      border-radius: 14px;
-      padding: 20px;
+      border-radius: var(--radius-lg);
+      padding: 22px;
+      box-shadow: var(--shadow-card);
     }
-    .card h2 {
-      font-size: 1.05rem;
-      margin-bottom: 14px;
-      padding-bottom: 10px;
-      border-bottom: 1px solid var(--border);
+
+    .card-header {
       display: flex;
       justify-content: space-between;
       align-items: center;
-      gap: 8px;
+      gap: 10px;
       flex-wrap: wrap;
+      margin-bottom: 16px;
+      padding-bottom: 12px;
+      border-bottom: 1px solid var(--border);
     }
+
+    .card-header h2 {
+      font-size: 1.05rem;
+      font-weight: 700;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
     .gps-status {
-      font-size: 0.78rem;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 0.76rem;
       padding: 4px 10px;
       border-radius: 999px;
       font-weight: 600;
     }
     .gps-status.exposed {
-      background: rgba(239, 68, 68, 0.15);
+      background: rgba(239, 68, 68, 0.16);
       color: #fca5a5;
-      border: 1px solid rgba(239, 68, 68, 0.35);
+      border: 1px solid rgba(239, 68, 68, 0.38);
     }
     .gps-status.safe {
-      background: rgba(16, 185, 129, 0.15);
+      background: rgba(16, 185, 129, 0.16);
       color: #6ee7b7;
-      border: 1px solid rgba(16, 185, 129, 0.35);
+      border: 1px solid rgba(16, 185, 129, 0.38);
     }
+
+    .preview-box {
+      position: relative;
+      border-radius: var(--radius-md);
+      background: #060911;
+      border: 1px solid var(--border);
+      overflow: hidden;
+      margin-bottom: 16px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      min-height: 210px;
+    }
+
     .preview-img {
       width: 100%;
-      max-height: 360px;
+      max-height: 320px;
       object-fit: contain;
-      border-radius: 10px;
-      background: #0b1120;
-      margin-bottom: 14px;
+      display: block;
     }
+
     .file-meta {
       display: grid;
       grid-template-columns: 1fr 1fr;
-      gap: 8px;
-      font-size: 0.85rem;
+      gap: 10px;
+      background: rgba(9, 13, 22, 0.55);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-md);
+      padding: 12px 14px;
+      font-size: 0.8rem;
       color: var(--muted);
-      margin-bottom: 16px;
+      margin-bottom: 18px;
     }
-    .file-meta span b { color: var(--text); display: block; font-weight: 600; word-break: break-all; }
-    .btn-group { display: flex; flex-direction: column; gap: 10px; }
-    .btn-row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
-    button {
-      border: none;
-      border-radius: 8px;
-      padding: 10px 14px;
-      font-size: 0.9rem;
+    .file-meta span b {
+      color: var(--text);
+      display: block;
       font-weight: 600;
-      cursor: pointer;
-      color: #fff;
-      transition: background 0.15s, opacity 0.15s;
+      font-size: 0.86rem;
+      margin-top: 2px;
+      word-break: break-all;
     }
-    button:hover { opacity: 0.92; }
-    .btn-primary { background: var(--primary); }
-    .btn-primary:hover { background: var(--primary-hover); }
-    .btn-danger { background: var(--danger); }
-    .btn-danger:hover { background: var(--danger-hover); }
-    .btn-secondary { background: #475569; }
-    .btn-success { background: var(--success); }
+
+    .action-stack {
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+    .action-stack .btn {
+      width: 100%;
+      padding: 12px 16px;
+      justify-content: flex-start;
+    }
+    .action-stack .btn .btn-sub {
+      margin-left: auto;
+      font-size: 0.74rem;
+      font-weight: 500;
+      opacity: 0.82;
+    }
+
     .specs-bar {
       display: flex;
       flex-wrap: wrap;
       gap: 8px;
-      margin-bottom: 16px;
+      margin-bottom: 18px;
     }
     .spec-chip {
-      background: #0f172a;
+      background: rgba(15, 23, 42, 0.85);
       border: 1px solid var(--border);
-      border-radius: 6px;
-      padding: 4px 10px;
-      font-size: 0.8rem;
-      color: #cbd5e1;
+      border-radius: 8px;
+      padding: 5px 11px;
+      font-size: 0.79rem;
+      font-weight: 600;
+      color: var(--text-secondary);
     }
+
+    .section-divider {
+      height: 1px;
+      background: var(--border);
+      margin: 22px 0;
+    }
+
     .form-grid {
       display: grid;
       grid-template-columns: 1fr 1fr;
       gap: 12px;
-      margin-bottom: 16px;
+      margin-bottom: 14px;
     }
     @media (max-width: 540px) {
       .form-grid { grid-template-columns: 1fr; }
     }
+
     .field label {
       display: block;
-      font-size: 0.8rem;
+      font-size: 0.78rem;
+      font-weight: 600;
       color: var(--muted);
-      margin-bottom: 4px;
+      margin-bottom: 5px;
     }
+
     .field input, .search-input {
       width: 100%;
-      background: #0f172a;
+      background: rgba(9, 13, 22, 0.75);
       border: 1px solid var(--border);
-      border-radius: 8px;
-      padding: 9px 11px;
+      border-radius: var(--radius-sm);
+      padding: 10px 12px;
       color: var(--text);
-      font-size: 0.9rem;
+      font-size: 0.88rem;
+      font-family: inherit;
+      transition: border-color 0.15s, box-shadow 0.15s;
     }
-    .field input:focus, .search-input:focus { outline: none; border-color: var(--primary); }
+    .field input:focus, .search-input:focus {
+      outline: none;
+      border-color: var(--primary);
+      box-shadow: 0 0 0 3px rgba(59, 130, 246, 0.18);
+    }
+
+    .hint {
+      font-size: 0.82rem;
+      color: var(--muted);
+      margin-bottom: 12px;
+    }
+
     .search-box {
       display: flex;
       gap: 8px;
-      margin-bottom: 12px;
+      margin-bottom: 10px;
     }
     .search-box .search-input { flex: 1; }
+
+    .preset-chips {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 7px;
+      margin-bottom: 14px;
+    }
+    .preset-chip {
+      background: rgba(255, 255, 255, 0.05);
+      color: var(--text-secondary);
+      border: 1px solid var(--border);
+      border-radius: 999px;
+      padding: 5px 11px;
+      font-size: 0.77rem;
+      font-weight: 600;
+      cursor: pointer;
+      transition: all 0.15s;
+    }
+    .preset-chip:hover {
+      background: rgba(59, 130, 246, 0.18);
+      border-color: rgba(59, 130, 246, 0.45);
+      color: #fff;
+    }
+
+    .btn-row {
+      display: flex;
+      gap: 8px;
+      flex-wrap: wrap;
+      align-items: center;
+    }
+
     #map {
       width: 100%;
-      height: 270px;
-      border-radius: 10px;
-      margin-top: 12px;
+      height: 290px;
+      border-radius: var(--radius-md);
+      margin-top: 14px;
       margin-bottom: 14px;
       border: 1px solid var(--border);
       z-index: 1;
     }
-    .hint { font-size: 0.82rem; color: var(--muted); margin-bottom: 10px; }
+
     details {
       margin-top: 16px;
-      background: #0f172a;
+      background: rgba(9, 13, 22, 0.75);
       border: 1px solid var(--border);
-      border-radius: 8px;
-      padding: 10px 12px;
+      border-radius: var(--radius-md);
+      padding: 12px 14px;
     }
-    summary { cursor: pointer; font-size: 0.85rem; color: var(--muted); font-weight: 600; }
+    summary {
+      cursor: pointer;
+      font-size: 0.84rem;
+      color: var(--text-secondary);
+      font-weight: 600;
+      user-select: none;
+    }
     pre {
       margin-top: 10px;
-      font-size: 0.78rem;
+      font-size: 0.77rem;
       color: #93c5fd;
       max-height: 220px;
       overflow: auto;
       white-space: pre-wrap;
       word-break: break-all;
+      line-height: 1.5;
     }
+
     .toast {
       position: fixed;
       bottom: 24px;
@@ -247,19 +570,20 @@
       background: #10b981;
       color: #fff;
       padding: 12px 18px;
-      border-radius: 10px;
-      font-size: 0.9rem;
+      border-radius: 12px;
+      font-size: 0.88rem;
       font-weight: 600;
-      box-shadow: 0 10px 25px rgba(0, 0, 0, 0.4);
+      box-shadow: 0 14px 30px rgba(0, 0, 0, 0.45);
       opacity: 0;
-      transform: translateY(10px);
+      transform: translateY(12px);
       pointer-events: none;
       transition: all 0.25s;
       z-index: 9999;
     }
     .toast.show { opacity: 1; transform: translateY(0); }
+
     footer {
-      margin-top: 32px;
+      margin-top: 40px;
       text-align: center;
       font-size: 0.8rem;
       color: var(--muted);
@@ -272,42 +596,157 @@
   <div class="container">
     <header>
       <div class="brand">
-        <h1>EXIF Studio</h1>
-        <span class="sub-tag">무손실 메타데이터 편집</span>
+        <div class="brand-icon" aria-hidden="true">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"></path>
+            <circle cx="12" cy="13" r="4"></circle>
+          </svg>
+        </div>
+        <div class="brand-text">
+          <h1>EXIF Studio <span class="sub-tag">무손실 편집</span></h1>
+          <p>사진 속 촬영 위치(GPS)·날짜·카메라 정보 확인 및 삭제</p>
+        </div>
       </div>
-      <span class="privacy-badge">100% 브라우저 로컬 처리 · 사진이 서버로 전송되지 않습니다</span>
+
+      <div class="header-right">
+        <button type="button" class="btn-reset" id="btnChooseAnother">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
+            <polyline points="17 8 12 3 7 8"></polyline>
+            <line x1="12" y1="3" x2="12" y2="15"></line>
+          </svg>
+          다른 사진 올리기
+        </button>
+        <span class="privacy-badge">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round">
+            <rect x="3" y="11" width="18" height="11" rx="2" ry="2"></rect>
+            <path d="M7 11V7a5 5 0 0 1 10 0v4"></path>
+          </svg>
+          100% 브라우저 로컬 처리 · 서버 전송 없음
+        </span>
+      </div>
     </header>
 
-    <div id="dropzone" class="dropzone">
-      <strong>JPEG(JPG) 사진을 여기에 끌어다 놓거나 클릭해서 선택하세요</strong>
-      <p>화질 손실 없이 EXIF 메타데이터(촬영 위치·날짜·카메라 기종)만 읽고, 수정하거나 완전히 삭제합니다.</p>
-      <div class="demo-wrap">
-        <button type="button" class="btn-demo" id="btnLoadDemo">샘플 사진으로 바로 체험해보기 (남산타워 GPS 포함)</button>
+    <section id="landingSection" class="landing-section">
+      <div id="dropzone" class="dropzone">
+        <div class="upload-icon-wrap">
+          <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <rect x="3" y="3" width="18" height="18" rx="2" ry="2"></rect>
+            <circle cx="8.5" cy="8.5" r="1.5"></circle>
+            <polyline points="21 15 16 10 5 21"></polyline>
+          </svg>
+        </div>
+        <h2>JPEG(JPG) 사진을 끌어다 놓거나 선택하세요</h2>
+        <p>카톡·중고거래·SNS에 사진 올리기 전, 내 위치와 기기 정보가 남는지 1초 만에 확인하고 화질 손실 없이 지울 수 있습니다.</p>
+        <div class="dropzone-actions">
+          <button type="button" class="btn btn-primary" id="btnPickFile">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
+              <polyline points="17 8 12 3 7 8"></polyline>
+              <line x1="12" y1="3" x2="12" y2="15"></line>
+            </svg>
+            사진 파일 선택하기
+          </button>
+          <button type="button" class="btn btn-demo" id="btnLoadDemo">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z"></path>
+              <circle cx="12" cy="10" r="3"></circle>
+            </svg>
+            샘플 사진으로 바로 체험 (남산타워 GPS)
+          </button>
+        </div>
+        <input type="file" id="fileInput" accept="image/jpeg,image/jpg" hidden />
       </div>
-      <input type="file" id="fileInput" accept="image/jpeg,image/jpg" hidden />
-    </div>
+
+      <div class="features-grid">
+        <div class="feature-item">
+          <div class="feature-icon">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"></path>
+            </svg>
+          </div>
+          <div>
+            <h3>사생활 유출 0%</h3>
+            <p>파일이 외부 서버로 업로드되지 않고 내 PC·스마트폰 브라우저 메모리 안에서만 처리됩니다.</p>
+          </div>
+        </div>
+        <div class="feature-item">
+          <div class="feature-icon">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+              <polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"></polygon>
+            </svg>
+          </div>
+          <div>
+            <h3>원본 화질 100% 유지</h3>
+            <p>이미지를 다시 압축하지 않고 JPEG 헤더의 EXIF 구간만 교체·삭제하는 무손실 방식입니다.</p>
+          </div>
+        </div>
+        <div class="feature-item">
+          <div class="feature-icon">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+              <circle cx="12" cy="12" r="10"></circle>
+              <line x1="2" y1="12" x2="22" y2="12"></line>
+              <path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"></path>
+            </svg>
+          </div>
+          <div>
+            <h3>지도 클릭 · 장소 변경</h3>
+            <p>촬영 위치를 쏙 빼고 저장하거나, 지도 클릭·장소 검색으로 원하는 위치로 바꿀 수 있습니다.</p>
+          </div>
+        </div>
+      </div>
+    </section>
 
     <div id="workspace" class="workspace">
       <div class="card">
-        <h2>
-          <span>사진 미리보기</span>
+        <div class="card-header">
+          <h2>사진 미리보기</h2>
           <span id="gpsStatusBadge" class="gps-status safe">위치 확인 중</span>
-        </h2>
-        <img id="previewImg" class="preview-img" alt="미리보기" />
+        </div>
+
+        <div class="preview-box">
+          <img id="previewImg" class="preview-img" alt="미리보기" />
+        </div>
+
         <div class="file-meta">
           <span>파일명<b id="metaName">-</b></span>
           <span>용량 / 해상도<b id="metaSize">-</b></span>
         </div>
-        <div class="btn-group">
-          <button type="button" class="btn-primary" id="btnSaveEdited">수정된 정보로 저장 (다운로드)</button>
-          <button type="button" class="btn-secondary" id="btnStripGpsOnly">위치(GPS)만 제거 후 즉시 저장</button>
-          <button type="button" class="btn-danger" id="btnStripAll">모든 EXIF 완전 삭제 후 저장</button>
+
+        <div class="action-stack">
+          <button type="button" class="btn btn-primary" id="btnSaveEdited">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"></path>
+              <polyline points="17 21 17 13 7 13 7 21"></polyline>
+              <polyline points="7 3 7 8 15 8"></polyline>
+            </svg>
+            수정된 정보로 저장
+            <span class="btn-sub">다운로드</span>
+          </button>
+          <button type="button" class="btn btn-secondary" id="btnStripGpsOnly">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z"></path>
+              <line x1="2" y1="2" x2="22" y2="22"></line>
+            </svg>
+            위치(GPS)만 제거 후 저장
+            <span class="btn-sub">날짜·기종 유지</span>
+          </button>
+          <button type="button" class="btn btn-danger-solid" id="btnStripAll">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+              <polyline points="3 6 5 6 21 6"></polyline>
+              <path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"></path>
+            </svg>
+            모든 EXIF 완전 삭제 후 저장
+            <span class="btn-sub">완전 초기화</span>
+          </button>
         </div>
       </div>
 
       <div class="card">
-        <h2>메타데이터 편집</h2>
-        <div id="specsBar" class="specs-bar"></div>
+        <div class="card-header">
+          <h2>메타데이터 편집</h2>
+          <div id="specsBar" class="specs-bar" style="margin-bottom:0;"></div>
+        </div>
 
         <div class="form-grid">
           <div class="field">
@@ -315,7 +754,7 @@
             <input type="text" id="inputDate" placeholder="예: 2026:12:03 10:07:00" />
           </div>
           <div class="field">
-            <label for="inputArtist">작성자 / 저작자 (영문/숫자)</label>
+            <label for="inputArtist">작성자 / 저작자 (영문·숫자)</label>
             <input type="text" id="inputArtist" placeholder="비워두면 삭제됨" />
           </div>
           <div class="field">
@@ -332,12 +771,23 @@
           </div>
         </div>
 
-        <h2>위치 정보 (GPS)</h2>
-        <p class="hint">지도를 클릭하거나 장소를 검색하면 해당 좌표로 촬영 위치가 변경됩니다. 좌표를 비우면 위치 정보가 삭제됩니다.</p>
+        <div class="section-divider"></div>
+
+        <div class="card-header" style="border-bottom:none; padding-bottom:0; margin-bottom:6px;">
+          <h2>위치 정보 (GPS)</h2>
+        </div>
+        <p class="hint">지도를 클릭하거나 장소를 검색하면 촬영 위치가 변경됩니다. 좌표를 비우면 위치 정보가 삭제됩니다.</p>
 
         <div class="search-box">
           <input type="text" id="placeQuery" class="search-input" placeholder="장소 검색 (예: 에펠탑, 강남역, 제주공항)" />
-          <button type="button" class="btn-primary" id="btnSearchPlace">장소 찾기</button>
+          <button type="button" class="btn btn-primary" id="btnSearchPlace">장소 찾기</button>
+        </div>
+
+        <div class="preset-chips">
+          <button type="button" class="preset-chip" data-lat="48.85826" data-lng="2.294501" data-name="파리 에펠탑">🇫🇷 파리 에펠탑</button>
+          <button type="button" class="preset-chip" data-lat="35.65858" data-lng="139.745433" data-name="도쿄 타워">🇯🇵 도쿄 타워</button>
+          <button type="button" class="preset-chip" data-lat="40.7580" data-lng="-73.9855" data-name="뉴욕 타임스퀘어">🇺🇸 뉴욕 타임스퀘어</button>
+          <button type="button" class="preset-chip" data-lat="37.551169" data-lng="126.988227" data-name="서울 남산타워">🇰🇷 서울 남산타워</button>
         </div>
 
         <div class="form-grid">
@@ -350,10 +800,12 @@
             <input type="number" step="any" id="inputLng" placeholder="없음" />
           </div>
         </div>
+
         <div class="btn-row">
-          <button type="button" class="btn-secondary" id="btnApplyCoords">좌표 지도에 반영</button>
-          <button type="button" class="btn-danger" id="btnClearGpsForm">입력창 위치 지우기</button>
+          <button type="button" class="btn btn-secondary" id="btnApplyCoords">좌표 지도에 반영</button>
+          <button type="button" class="btn btn-danger" id="btnClearGpsForm">입력창 위치 지우기</button>
         </div>
+
         <div id="map"></div>
 
         <details>
@@ -366,6 +818,7 @@
     <footer>
       Built with <a href="https://github.com/hMatoba/piexifjs" target="_blank" rel="noopener">piexifjs</a> &amp;
       <a href="https://leafletjs.com/" target="_blank" rel="noopener">Leaflet</a> ·
+      <a href="https://github.com/ko9ma7/exif-studio" target="_blank" rel="noopener">GitHub</a> ·
       <a href="https://blog.naver.com/ko9ma7" target="_blank" rel="noopener">KO9MA LAB</a>
     </footer>
   </div>
@@ -375,11 +828,13 @@
   <script src="https://cdn.jsdelivr.net/npm/piexifjs@1.0.6/piexif.min.js"></script>
   <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
   <script>
+    const landingSection = document.getElementById('landingSection');
     const dropzone = document.getElementById('dropzone');
     const fileInput = document.getElementById('fileInput');
     const workspace = document.getElementById('workspace');
     const previewImg = document.getElementById('previewImg');
     const gpsStatusBadge = document.getElementById('gpsStatusBadge');
+    const btnChooseAnother = document.getElementById('btnChooseAnother');
 
     const inputDate = document.getElementById('inputDate');
     const inputArtist = document.getElementById('inputArtist');
@@ -410,7 +865,7 @@
       const hasCoords = lat !== null && lng !== null && !Number.isNaN(lat) && !Number.isNaN(lng);
       if (hasCoords) {
         gpsStatusBadge.className = 'gps-status exposed';
-        gpsStatusBadge.textContent = `GPS 위치 노출됨 (${lat}, ${lng})`;
+        gpsStatusBadge.textContent = `GPS 노출됨 (${lat}, ${lng})`;
       } else {
         gpsStatusBadge.className = 'gps-status safe';
         gpsStatusBadge.textContent = '위치 정보 없음 (안전)';
@@ -462,7 +917,7 @@
         map.setView(center, hasCoords ? 15 : 10);
       }
 
-      setTimeout(() => map.invalidateSize(), 150);
+      setTimeout(() => map.invalidateSize(), 180);
 
       if (hasCoords) {
         setMarker(lat, lng);
@@ -505,7 +960,7 @@
       }
 
       if (chips.length === 0) {
-        chips.push('촬영 세부 스펙 정보 없음');
+        chips.push('세부 스펙 없음');
       }
       chips.forEach((txt) => {
         const el = document.createElement('span');
@@ -519,7 +974,10 @@
       originalDataUrl = dataUrl;
       currentFileName = fileName;
       previewImg.src = originalDataUrl;
+
+      landingSection.style.display = 'none';
       workspace.style.display = 'grid';
+      btnChooseAnother.style.display = 'inline-flex';
 
       const img = new Image();
       img.onload = () => {
@@ -588,7 +1046,6 @@
       ctx.fillStyle = grad;
       ctx.fillRect(0, 0, 800, 540);
 
-      // Namsan silhouette
       ctx.fillStyle = '#0f172a';
       ctx.beginPath();
       ctx.moveTo(0, 540);
@@ -599,16 +1056,15 @@
       ctx.closePath();
       ctx.fill();
 
-      // Tower silhouette
       ctx.fillRect(394, 210, 12, 180);
       ctx.fillRect(382, 235, 36, 18);
       ctx.fillRect(398, 155, 4, 55);
 
-      ctx.fillStyle = 'rgba(255,255,255,0.9)';
+      ctx.fillStyle = 'rgba(255,255,255,0.92)';
       ctx.font = 'bold 26px sans-serif';
       ctx.fillText('SAMPLE PHOTO · SEOUL NAMSAN', 36, 56);
       ctx.font = '16px sans-serif';
-      ctx.fillStyle = 'rgba(255,255,255,0.75)';
+      ctx.fillStyle = 'rgba(255,255,255,0.78)';
       ctx.fillText('EXIF Test Image (GPS: 37.551169, 126.988227)', 36, 86);
 
       const baseJpeg = canvas.toDataURL('image/jpeg', 0.92);
@@ -663,7 +1119,7 @@
         setMarker(lat, lng);
         updateGpsBadge(lat, lng);
         showToast(`'${q}' 좌표로 이동했습니다.`);
-      } catch (err) {
+      } catch {
         showToast('장소 검색에 실패했습니다. 지도를 직접 클릭해 주세요.', true);
       }
     }
@@ -733,6 +1189,18 @@
       createDemoPhoto();
     });
 
+    document.getElementById('btnPickFile').addEventListener('click', (e) => {
+      e.stopPropagation();
+      fileInput.click();
+    });
+
+    btnChooseAnother.addEventListener('click', () => {
+      fileInput.value = '';
+      workspace.style.display = 'none';
+      landingSection.style.display = 'block';
+      btnChooseAnother.style.display = 'none';
+    });
+
     dropzone.addEventListener('click', () => fileInput.click());
     fileInput.addEventListener('change', (e) => handleFile(e.target.files[0]));
     dropzone.addEventListener('dragover', (e) => {
@@ -749,6 +1217,19 @@
     document.getElementById('btnSearchPlace').addEventListener('click', searchPlace);
     placeQuery.addEventListener('keydown', (e) => {
       if (e.key === 'Enter') searchPlace();
+    });
+
+    document.querySelectorAll('.preset-chip').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const lat = parseFloat(btn.dataset.lat);
+        const lng = parseFloat(btn.dataset.lng);
+        const name = btn.dataset.name;
+        inputLat.value = lat;
+        inputLng.value = lng;
+        setMarker(lat, lng);
+        updateGpsBadge(lat, lng);
+        showToast(`'${name}' 좌표로 이동했습니다.`);
+      });
     });
 
     document.getElementById('btnApplyCoords').addEventListener('click', () => {
